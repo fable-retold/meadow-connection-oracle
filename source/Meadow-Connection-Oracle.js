@@ -10,6 +10,9 @@
 const libFableServiceProviderBase = require('fable-serviceproviderbase');
 
 const libOracleDB = require('oracledb');
+const libDateYears = require('./Meadow-Oracle-DateYears.js');
+
+const DATE_YEAR_CORRECTION = libDateYears.installDateYearCorrection();
 
 const libMeadowSchemaOracle = require('./Meadow-Schema-Oracle.js');
 const libRetry = require('./Meadow-Oracle-Retry.js');
@@ -310,6 +313,15 @@ class MeadowConnectionOracle extends libFableServiceProviderBase
 		}
 		libOracleDB.fetchAsString = tmpFetchAsString;
 
+		if (DATE_YEAR_CORRECTION.Installed || !DATE_YEAR_CORRECTION.Needed)
+		{
+			this.log.info(`Meadow-Connection-Oracle date years 0-99: ${DATE_YEAR_CORRECTION.Reason}`);
+		}
+		else
+		{
+			this.log.warn(`Meadow-Connection-Oracle date years 0-99: ${DATE_YEAR_CORRECTION.Reason}; dates before 0100-01-01 read back in the 1900s.`);
+		}
+
 		this.log.info(`Meadow-Connection-Oracle connecting to [${tmpConnectionSettings.connectString}] as ${tmpConnectionSettings.user} at a pool limit of ${tmpConnectionSettings.poolMax} (queueTimeout: ${(tmpConnectionSettings.queueTimeout / 1000).toFixed(0)}s)`);
 
 		libRetry.runWithRetry(this.log, this._connectRetryOptions(),
@@ -501,6 +513,16 @@ class MeadowConnectionOracle extends libFableServiceProviderBase
 	get oracledb()
 	{
 		return libOracleDB;
+	}
+
+	/**
+	 * Whether the driver's reading of years 0 through 99 was corrected when this module loaded.
+	 *
+	 * @return {import('./Meadow-Oracle-DateYears.js').DateYearCorrectionStatus}
+	 */
+	get dateYearCorrection()
+	{
+		return Object.assign({}, DATE_YEAR_CORRECTION);
 	}
 
 	get pool()

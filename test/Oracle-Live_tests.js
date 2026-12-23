@@ -37,7 +37,7 @@ const _ConnectionConfig =
 	Oracle:
 	{
 		server: '127.0.0.1',
-		port: 21521,
+		port: parseInt(process.env.MEADOW_ORACLE_TEST_PORT, 10) || 21521,
 		user: 'bookstore',
 		password: 'Retold1234567890!',
 		connectionType: 'ServiceName',
@@ -333,6 +333,43 @@ suite('Meadow-Connection-Oracle (live)', function ()
 					catch (e) { fDone(e); }
 				});
 			});
+		});
+	});
+
+	test('DATE and TIMESTAMP values in the years 0 through 99 read back in their own century', function (fDone)
+	{
+		if (_Skip) { this.skip(); return; }
+		_Connection.getConnection((pConnError, pConnection) =>
+		{
+			if (pConnError) { return fDone(pConnError); }
+			let tmpSQL = "SELECT DATE '0012-03-12' AS EARLY_DATE, TIMESTAMP '0099-12-31 23:59:59.250' AS EARLY_STAMP, DATE '1912-03-12' AS LATER_DATE, DATE '0100-01-01' AS FIRST_THREE_DIGIT FROM DUAL";
+			pConnection.execute(tmpSQL, [], { outFormat: _Connection.oracledb.OUT_FORMAT_OBJECT })
+				.then((pResult) =>
+				{
+					let tmpRow = pResult.rows[0];
+					// A Date in the years 0 through 99 echoed back through a bind must match its own row.
+					return pConnection.execute("SELECT CASE WHEN :early = DATE '0012-03-12' THEN 1 ELSE 0 END AS SAME_DAY FROM DUAL",
+						{ early: { val: tmpRow.EARLY_DATE, type: _Connection.oracledb.DB_TYPE_DATE } }, { outFormat: _Connection.oracledb.OUT_FORMAT_OBJECT })
+						.then((pEcho) =>
+						{
+							pConnection.close();
+							try
+							{
+								Expect(_Connection.dateYearCorrection.Installed).to.equal(true);
+								Expect(tmpRow.EARLY_DATE.getFullYear()).to.equal(12);
+								Expect(tmpRow.EARLY_DATE.getMonth()).to.equal(2);
+								Expect(tmpRow.EARLY_DATE.getDate()).to.equal(12);
+								Expect(tmpRow.EARLY_STAMP.getFullYear()).to.equal(99);
+								Expect(tmpRow.EARLY_STAMP.getMilliseconds()).to.equal(250);
+								Expect(tmpRow.LATER_DATE.getFullYear()).to.equal(1912);
+								Expect(tmpRow.FIRST_THREE_DIGIT.getFullYear()).to.equal(100);
+								Expect(pEcho.rows[0].SAME_DAY).to.equal(1);
+								fDone();
+							}
+							catch (e) { fDone(e); }
+						});
+				})
+				.catch((pError) => { pConnection.close(); fDone(pError); });
 		});
 	});
 });

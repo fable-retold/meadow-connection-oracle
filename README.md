@@ -159,6 +159,10 @@ Returns the `MeadowSchemaOracle` instance that handles DDL generation and intros
 
 Boolean indicating whether the connection pool has been created.
 
+### `dateYearCorrection` (getter)
+
+Reports whether the years 0 through 99 correction (see [Dates before the year 100](#dates-before-the-year-100)) was installed: `{ Installed, Needed, Reason }`.
+
 ### `generateCreateTableStatement(pMeadowTableSchema)`
 
 Generate a single `CREATE TABLE` statement from a Meadow table schema object (delegated to the schema provider).
@@ -199,6 +203,12 @@ Generate a PL/SQL `DROP TABLE` block that swallows `ORA-00942` (table does not e
 | `JSON` | `CLOB` |
 | `JSONProxy` | `CLOB` (uses the column's `StorageColumn` name) |
 
+## Dates before the year 100
+
+oracledb builds the JavaScript `Date` for each `DATE` and `TIMESTAMP` it reads with `new Date(year, ...)` or `Date.UTC(year, ...)`, and both read a year from 0 through 99 as 1900 through 1999: a stored `0012-03-12` reads back as `1912-03-12`, and a value written or compared back no longer matches its own row. Plain `DATE` and `TIMESTAMP` columns have the fault in every release checked (6.10.0 through 26.1.0); `TIMESTAMP WITH TIME ZONE` is read correctly from 26.1.0.
+
+When this module loads it wraps the driver's internal date builder (`makeDate` in oracledb's `lib/util.js`) so those years keep their century; every other year goes to the driver unchanged. The wrap is installed only after checking that the builder exists and still has the fault, and the result is logged on `connectAsync()` and available from the `dateYearCorrection` getter. If a driver release removes or fixes the builder, the module logs that and leaves the driver alone.
+
 ## Part of the Retold Framework
 
 Meadow Connection Oracle is a database connector for the Meadow data access layer:
@@ -233,7 +243,7 @@ Or run all three in one shot:
 npm run test-docker
 ```
 
-The live tests self-skip if Oracle is unreachable, so `npm test` is always safe to run.
+The live tests self-skip if Oracle is unreachable, so `npm test` is always safe to run. Set `MEADOW_ORACLE_TEST_PORT` to run them against an instance on another port.
 
 Run with coverage:
 
